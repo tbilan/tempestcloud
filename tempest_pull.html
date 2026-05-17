@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tempest Data Pull</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --panel: #1a2026;
+    --panel-2: #232b33;
+    --text: #e6e9ec;
+    --text-dim: #8a939c;
+    --accent: #4ea1ff;
+    --border: #2a333c;
+    --warn: #ffb454;
+    --good: #69d96f;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f7fa;
+      --panel: #ffffff;
+      --panel-2: #f0f3f6;
+      --text: #1a2026;
+      --text-dim: #5a636c;
+      --border: #d8dde2;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    max-width: 1400px;
+    padding: 20px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; flex: 1 0 100%; }
+  input[type="password"], input[type="text"] {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 13px;
+    font-family: monospace;
+    flex: 1;
+    min-width: 280px;
+  }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  button:hover { opacity: 0.9; }
+  button.secondary { background: var(--panel-2); color: var(--text); }
+
+  .stations {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+    gap: 16px;
+  }
+  .station {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+  }
+  .station-name { font-size: 16px; font-weight: 600; display: flex; gap: 8px; align-items: center; }
+  .station-loc { color: var(--text-dim); font-size: 12px; margin-bottom: 16px; }
+
+  .now {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .temp { font-size: 48px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+  .conds { color: var(--text-dim); font-size: 13px; }
+  .conds-main { font-size: 14px; }
+
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px 18px;
+    margin-bottom: 16px;
+  }
+  .metric { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
+  .metric .label { color: var(--text-dim); }
+  .metric .val { font-weight: 500; font-variant-numeric: tabular-nums; text-align: right; }
+
+  .forecast {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .day {
+    flex: 0 0 64px;
+    background: var(--panel-2);
+    border-radius: 6px;
+    padding: 8px 4px;
+    text-align: center;
+    font-size: 11px;
+  }
+  .day .d { color: var(--text-dim); margin-bottom: 2px; }
+  .day .cond { color: var(--text-dim); font-size: 10px; min-height: 26px; line-height: 1.2; margin: 2px 0; }
+  .day .hi { font-weight: 600; font-size: 14px; }
+  .day .lo { color: var(--text-dim); font-size: 11px; }
+  .day .pop { color: var(--accent); margin-top: 2px; }
+
+  details { margin-top: 14px; }
+  summary { cursor: pointer; color: var(--text-dim); font-size: 12px; padding: 4px 0; }
+  pre {
+    background: var(--panel-2);
+    border-radius: 6px;
+    padding: 12px;
+    overflow-x: auto;
+    font-size: 11px;
+    line-height: 1.4;
+    max-height: 400px;
+    margin: 6px 0 0 0;
+  }
+
+  .updated {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+
+  .empty, .error {
+    padding: 40px;
+    text-align: center;
+    color: var(--text-dim);
+  }
+  .error { color: var(--warn); }
+
+  .badge {
+    display: inline-block;
+    background: var(--warn);
+    color: #1a1a1a;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pill {
+    display: inline-block;
+    background: var(--panel-2);
+    color: var(--text-dim);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-family: monospace;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Tempest Data Pull</h1>
+  <input type="password" id="token" placeholder="WeatherFlow personal access token" autocomplete="off">
+  <button id="go">Pull data</button>
+  <button id="refresh" class="secondary">Refresh</button>
+  <button id="clear" class="secondary">Clear token</button>
+</header>
+
+<div id="out" class="empty">Paste your token and click "Pull data". Get one at tempestwx.com &rarr; Settings &rarr; Data Authorizations.</div>
+
+<script>
+const TOKEN_KEY = 'weatherflow_token';
+const tokenInput = document.getElementById('token');
+
+tokenInput.value = sessionStorage.getItem(TOKEN_KEY) || '';
+
+document.getElementById('go').onclick = pull;
+document.getElementById('refresh').onclick = pull;
+document.getElementById('clear').onclick = () => {
+  sessionStorage.removeItem(TOKEN_KEY);
+  tokenInput.value = '';
+  showMessage('empty', 'Token cleared.');
+};
+
+if (tokenInput.value) pull();
+
+async function fetchJson(path, params = {}) {
+  const token = tokenInput.value.trim();
+  const qs = new URLSearchParams({ ...params, token });
+  const r = await fetch(`https://swd.weatherflow.com/swd/rest${path}?${qs}`);
+  if (!r.ok) throw new Error(`HTTP ${r.status} on ${path}`);
+  return r.json();
+}
+
+function cToF(c)    { return (c * 9 / 5) + 32; }
+function mmToIn(mm) { return mm / 25.4; }
+function kmToMi(km) { return km * 0.621371; }
+function fmtTemp(c)   { return c == null ? '—' : `${cToF(c).toFixed(1)}°F`; }
+function fmtWind(mps) { return mps == null ? '—' : `${(mps * 2.237).toFixed(1)} mph`; }
+function fmtRain(mm)  { return `${mmToIn(mm || 0).toFixed(2)} in`; }
+function fmtDist(km)  { return km == null ? '—' : `${kmToMi(km).toFixed(1)} mi`; }
+function dirName(deg) {
+  if (deg == null) return '';
+  const dirs = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+  return dirs[Math.round(deg / 22.5) % 16];
+}
+function fmtAge(epoch) {
+  const sec = Math.round((Date.now() / 1000) - epoch);
+  if (sec < 60) return `${sec}s ago`;
+  if (sec < 3600) return `${Math.round(sec / 60)}m ago`;
+  return `${Math.round(sec / 3600)}h ago`;
+}
+function dayLabel(epoch) {
+  return new Date(epoch * 1000).toLocaleDateString(undefined, { weekday: 'short' });
+}
+function showMessage(cls, msg) {
+  const el = document.getElementById('out');
+  el.className = cls;
+  el.textContent = msg;
+}
+
+async function pull() {
+  if (!tokenInput.value.trim()) {
+    showMessage('error', 'Token required.');
+    return;
+  }
+  sessionStorage.setItem(TOKEN_KEY, tokenInput.value.trim());
+  showMessage('empty', 'Loading...');
+
+  try {
+    const stationsResp = await fetchJson('/stations');
+    const stations = stationsResp.stations || [];
+    if (!stations.length) {
+      showMessage('empty', 'No stations on this account.');
+      return;
+    }
+
+    const container = document.createElement('div');
+    container.className = 'stations';
+    container.id = 'out-new';
+
+    for (const s of stations) {
+      const [obs, fc] = await Promise.all([
+        fetchJson(`/observations/station/${s.station_id}`).catch(e => ({ error: e.message })),
+        fetchJson('/better_forecast', { station_id: s.station_id }).catch(e => ({ error: e.message })),
+      ]);
+      container.appendChild(renderStation(s, obs, fc));
+    }
+
+    const old = document.getElementById('out');
+    old.replaceWith(container);
+    container.id = 'out';
+  } catch (e) {
+    showMessage('error', `Error: ${e.message}`);
+  }
+}
+
+function renderStation(s, obs, fc) {
+  const card = document.createElement('div');
+  card.className = 'station';
+
+  const o = obs.obs && obs.obs[0] ? obs.obs[0] : {};
+  const cc = fc.current_conditions || {};
+  const daily = (fc.forecast && fc.forecast.daily) || [];
+
+  const lightning1h = o.lightning_strike_count_last_1hr || 0;
+  const lightningBadge = lightning1h > 0
+    ? `<span class="badge">${lightning1h} strike${lightning1h===1?'':'s'} / 1h</span>`
+    : '';
+
+  const lat = s.latitude != null ? s.latitude.toFixed(3) : '?';
+  const lon = s.longitude != null ? s.longitude.toFixed(3) : '?';
+
+  card.innerHTML = `
+    <div class="station-name">
+      <span>${escapeHtml(s.name || '?')}</span>
+      <span class="pill">id ${s.station_id}</span>
+      ${lightningBadge}
+    </div>
+    <div class="station-loc">${escapeHtml(s.public_name || '')} &bull; ${lat}, ${lon} &bull; ${escapeHtml(s.timezone || '')}</div>
+
+    <div class="now">
+      <div class="temp">${o.air_temperature != null ? cToF(o.air_temperature).toFixed(1) + '°' : '—'}</div>
+      <div>
+        <div class="conds-main">${escapeHtml(cc.conditions || '')}</div>
+        <div class="conds">Feels ${fmtTemp(o.feels_like)}</div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      ${row('Wind', `${fmtWind(o.wind_avg)} ${dirName(o.wind_direction)}`)}
+      ${row('Gust', fmtWind(o.wind_gust))}
+      ${row('Humidity', o.relative_humidity != null ? o.relative_humidity + '%' : '—')}
+      ${row('Dew point', fmtTemp(o.dew_point))}
+      ${row('Sea-level pressure', o.sea_level_pressure != null ? `${o.sea_level_pressure.toFixed(1)} mb (${o.pressure_trend || ''})` : '—')}
+      ${row('Station pressure', o.station_pressure != null ? `${o.station_pressure.toFixed(1)} mb` : '—')}
+      ${row('UV', o.uv != null ? o.uv.toFixed(1) : '—')}
+      ${row('Solar', o.solar_radiation != null ? `${o.solar_radiation} W/m²` : '—')}
+      ${row('Rain today', `${fmtRain(o.precip_accum_local_day)} (${o.precip_minutes_local_day || 0} min)`)}
+      ${row('Lightning 3h', `${o.lightning_strike_count_last_3hr || 0} (last ${fmtDist(o.lightning_strike_last_distance)})`)}
+      ${row('Wet bulb', fmtTemp(o.wet_bulb_temperature))}
+      ${row('Air density', o.air_density != null ? `${o.air_density.toFixed(3)} kg/m³` : '—')}
+    </div>
+
+    <div class="forecast">
+      ${daily.slice(0, 10).map(d => `
+        <div class="day">
+          <div class="d">${dayLabel(d.day_start_local)}</div>
+          <div class="cond">${escapeHtml(d.conditions || '')}</div>
+          <div class="hi">${d.air_temp_high != null ? cToF(d.air_temp_high).toFixed(0) + '°' : ''}</div>
+          <div class="lo">${d.air_temp_low != null ? cToF(d.air_temp_low).toFixed(0) + '°' : ''}</div>
+          <div class="pop">${d.precip_probability || 0}%</div>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="updated">
+      Last obs: ${o.timestamp ? fmtAge(o.timestamp) : 'never'}
+      &bull; ${(s.devices || []).length} device(s): ${(s.devices || []).map(d => `${escapeHtml(d.serial_number)} (${d.device_type})`).join(', ')}
+    </div>
+
+    <details>
+      <summary>Raw station observation JSON</summary>
+      <pre>${escapeHtml(JSON.stringify(obs, null, 2))}</pre>
+    </details>
+    <details>
+      <summary>Raw forecast JSON</summary>
+      <pre>${escapeHtml(JSON.stringify(fc, null, 2))}</pre>
+    </details>
+    <details>
+      <summary>Per-device observations</summary>
+      <div id="devs-${s.station_id}">
+        ${(s.devices || []).map(d =>
+          `<button class="secondary" style="margin:4px" onclick="loadDevice(${d.device_id}, ${s.station_id})">Load ${escapeHtml(d.serial_number)}</button>`
+        ).join('')}
+        <div id="dev-out-${s.station_id}"></div>
+      </div>
+    </details>
+  `;
+
+  return card;
+}
+
+function row(label, val) {
+  return `<div class="metric"><span class="label">${label}</span><span class="val">${val}</span></div>`;
+}
+
+function escapeHtml(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+window.loadDevice = async function (deviceId, stationId) {
+  const out = document.getElementById(`dev-out-${stationId}`);
+  out.innerHTML = `<pre>Loading device ${deviceId}...</pre>`;
+  try {
+    const r = await fetchJson(`/observations/device/${deviceId}`);
+    out.innerHTML = `<pre>${escapeHtml(JSON.stringify(r, null, 2))}</pre>`;
+  } catch (e) {
+    out.innerHTML = `<pre>Error: ${escapeHtml(e.message)}</pre>`;
+  }
+};
+</script>
+
+</body>
+</html>
